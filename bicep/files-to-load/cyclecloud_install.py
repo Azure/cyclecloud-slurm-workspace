@@ -28,6 +28,7 @@ def clean_up():
 def _catch_sys_error(cmd_list):
     try:
         output = check_output(cmd_list)
+        # Do not print the command list to avoid exposing sensitive information
         #print(cmd_list)
         print(output)
         return output
