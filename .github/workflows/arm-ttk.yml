@@ -25,7 +25,9 @@ defaults:
 
 jobs:
   arm_validation:
-    runs-on: ubuntu-latest
+    # Pin to ubuntu-22.04 to match developers' WSL environment
+    # runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     if: github.repository == 'Azure/cyclecloud-slurm-workspace' 
     permissions:
       contents: read    
