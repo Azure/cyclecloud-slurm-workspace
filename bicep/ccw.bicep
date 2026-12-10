@@ -21,6 +21,7 @@ param entraIdInfo types.entra_t
 param schedFilesystem types.schedFilesystem_t
 param sharedFilesystem types.sharedFilesystem_t
 param additionalFilesystem types.additionalFilesystem_t 
+param multiRegion types.multiRegion_t = { regions: [] }
 param network types.vnet_t 
 param storagePrivateDnsZone types.privateDnsZone_t
 param clusterInitSpecs types.cluster_init_param_t
@@ -235,8 +236,34 @@ module mySQLccw './mysql.bicep' = if (create_database) {
   }
 }
 
+module ccwAMLFSBlob 'amlfs-blob.bicep' = if (createLustre && (additionalFilesystem.?blobIntegration.?type ?? 'disabled') != 'disabled') {
+  name: 'ccwAMLFSBlob'
+  params: {
+    location: location
+    tags: getTags('Microsoft.Storage/storageAccounts', tags)
+    blobIntegration: additionalFilesystem.?blobIntegration ?? { type: 'disabled' }
+    privateEndpointSubnetId: subnets.cyclecloud
+    enableRoleAssignments: (additionalFilesystem.?blobIntegration.?assignHpcCacheRoles ?? false)
+    blobPrivateDnsZoneId: ccwStoragePrivateEndpoint.outputs.privateDnsZoneId
+  }
+}
+
+var newHomeHsm = createLustre && (additionalFilesystem.?blobIntegration.?type ?? 'disabled') != 'disabled' ? {
+  dataContainer: '${ccwAMLFSBlob!.outputs.storageAccountId}/blobServices/default/containers/${ccwAMLFSBlob!.outputs.dataContainerName}'
+  loggingContainer: '${ccwAMLFSBlob!.outputs.storageAccountId}/blobServices/default/containers/${ccwAMLFSBlob!.outputs.loggingContainerName}'
+  importPrefix: ccwAMLFSBlob!.outputs.importPrefix
+} : { dataContainer: '', loggingContainer: '', importPrefix: '' }
+
 module ccwAMLFS 'amlfs.bicep' = if (createLustre) {
   name: 'ccwAMLFS-additional'
+  // Explicit dependency on ccwAMLFSBlob (which is itself dependent on the
+  // locker's private DNS zone). This guarantees that, when blob integration
+  // is enabled, the AMLFS HSM source storage account, its private endpoint
+  // and the privateDnsZoneGroup that registers the PE in the locker private
+  // DNS zone are all fully created before the AMLFS resource itself is
+  // provisioned. AMLFS provisioning otherwise races the DNS registration and
+  // can fail with AscInternalError / Unavailable.
+  dependsOn: (createLustre && (additionalFilesystem.?blobIntegration.?type ?? 'disabled') != 'disabled') ? [ccwAMLFSBlob] : []
   params: {
     location: location
     tags: getTags('Microsoft.StorageCache/amlFileSystems', tags)
@@ -246,6 +273,9 @@ module ccwAMLFS 'amlfs.bicep' = if (createLustre) {
     capacity: additionalFilesystem.?lustreCapacityInTib
     availabilityZone:  additionalFilesystem.?availabilityZone ?? []
     infrastructureOnly: infrastructureOnly
+    hsmContainerId: newHomeHsm.dataContainer
+    hsmLoggingContainerId: newHomeHsm.loggingContainer
+    hsmImportPrefix: newHomeHsm.importPrefix
   }
 }
 
@@ -365,6 +395,95 @@ output clusterInitSpecs types.cluster_init_param_t = union(requiredClusterInitSp
 
 output slurmSettings types.slurmSettings_t = slurmSettings
 
+var remoteRegions = take(multiRegion.regions, multiRegion.?count ?? length(multiRegion.regions))
+var selectedLocations = map(remoteRegions, region => toLower(region.location))
+var validLocations = !contains(selectedLocations, toLower(location)) && length(union(selectedLocations, selectedLocations)) == length(remoteRegions)
+var primaryConfigured = additionalFilesystem.type == 'aml-existing' || (additionalFilesystem.type == 'aml-new' && (additionalFilesystem.?blobIntegration.?type ?? 'disabled') != 'disabled')
+var validRegionCount = (multiRegion.?count ?? length(multiRegion.regions)) <= length(multiRegion.regions)
+var deployRegions = infrastructureOnly || empty(remoteRegions) ? [] : (validRegionCount && validLocations && primaryConfigured ? remoteRegions : fail('Multi-region requires unique non-home regions and a primary Azure Managed Lustre filesystem with Blob HSM. Check the region count.'))
+var moveData = !empty(deployRegions) && (multiRegion.?amlfsDataMovement ?? false)
+var requestedHomeId = multiRegion.?homeFilesystemId ?? ''
+var existingHomeId = moveData && additionalFilesystem.type == 'aml-existing' && (!startsWith(toLower(requestedHomeId), '${toLower(subscription().id)}/resourcegroups/') || !contains(toLower(requestedHomeId), '/providers/microsoft.storagecache/amlfilesystems/') || length(split(requestedHomeId, '/')) != 9) ? fail('Supply the primary AMLFS resource ID in the workspace subscription.') : requestedHomeId
+
+module transferRoles './amlfsRuntimeRoles.bicep' = if (moveData) {
+  name: 'ccw-transfer-${uniqueString(az.resourceGroup().id)}'
+  scope: subscription()
+  params: { lockerPrincipalId: ccwManagedIdentity!.outputs.principalId }
+}
+
+module homeInventory './amlfsInventory.bicep' = if (moveData && createLustre) {
+  name: 'ccw-home-inventory-${uniqueString(az.resourceGroup().id)}'
+  params: {
+    filesystemName: ccwAMLFS!.outputs.filesystemName
+    expectedMgs: ccwAMLFS!.outputs.ipAddress
+    expectedLocation: location
+    lockerPrincipalId: ccwManagedIdentity!.outputs.principalId
+    runtimeRoleId: transferRoles!.outputs.runtimeRoleId
+  }
+}
+
+module existingHomeInventory './amlfsInventory.bicep' = if (moveData && !createLustre) {
+  name: 'ccw-existing-home-${uniqueString(az.resourceGroup().id)}'
+  scope: az.resourceGroup(additionalFilesystem.type == 'aml-existing' && !empty(existingHomeId) ? split(existingHomeId, '/')[4] : resourceGroup)
+  params: {
+    filesystemName: last(split(existingHomeId, '/'))
+    expectedMgs: additionalFilesystem.?ipAddress ?? ''
+    expectedLocation: location
+    lockerPrincipalId: ccwManagedIdentity!.outputs.principalId
+    runtimeRoleId: transferRoles!.outputs.runtimeRoleId
+  }
+}
+
+@batchSize(1)
+module remoteNetwork './remoteRegion.bicep' = [for region in deployRegions: {
+  name: 'ccw-region-${region.location}'
+  params: {
+    region: region
+    tags: getTags('Microsoft.Network/virtualNetworks', tags)
+    homeVnetId: create_new_vnet ? ccwNetwork!.outputs.vnetCCWId : existingNetworkId
+    lockerDnsZoneId: ccwStoragePrivateEndpoint.outputs.privateDnsZoneId
+    movement: moveData
+  }
+}]
+
+var regionalHsm = createLustre ? newHomeHsm : (moveData ? existingHomeInventory!.outputs.inventory : {})
+module remoteLustre './amlfs.bicep' = [for (region, index) in deployRegions: if (moveData) {
+  name: 'ccw-${region.location}-lustre'
+  params: {
+    name: 'ccw-${region.location}'
+    location: region.location
+    tags: getTags('Microsoft.StorageCache/amlFileSystems', tags)
+    subnetId: remoteNetwork[index].outputs.filesystemSubnetId
+    sku: region.lustreTier
+    capacity: region.lustreCapacityInTib
+    availabilityZone: [region.zone]
+    hsmContainerId: regionalHsm.dataContainer
+    hsmLoggingContainerId: regionalHsm.loggingContainer
+    hsmImportPrefix: regionalHsm.importPrefix
+  }
+}]
+
+module remoteInventory './amlfsInventory.bicep' = [for (region, index) in deployRegions: if (moveData) {
+  name: 'ccw-${region.location}-runtime'
+  params: {
+    filesystemName: remoteLustre[index]!.outputs.filesystemName
+    expectedMgs: remoteLustre[index]!.outputs.ipAddress
+    expectedLocation: region.location
+    lockerPrincipalId: ccwManagedIdentity!.outputs.principalId
+    runtimeRoleId: transferRoles!.outputs.runtimeRoleId
+  }
+}]
+
+output regionalInventory array = [for (region, index) in deployRegions: union(region, {
+  computeSubnetId: remoteNetwork[index].outputs.computeId
+  filesystem: moveData ? remoteInventory[index]!.outputs.inventory : {}
+})]
+
+output multiRegionConfig object = {
+  amlfsDataMovement: moveData
+  home: moveData ? (createLustre ? homeInventory!.outputs.inventory : existingHomeInventory!.outputs.inventory) : {}
+}
+
 output schedulerNode types.scheduler_t = schedulerNode
 
 output loginNodes types.login_t = loginNodes
@@ -440,6 +559,7 @@ output monitoring object = {
 }
 
 output files object = {
+  configure_multiregion_py: loadFileAsBase64('./files-to-load/configure_multiregion.py')
   create_cc_param_py: loadTextContent('./files-to-load/encoded/create_cc_param.py.base64')
   cyclecloud_install_py: loadTextContent('./files-to-load/encoded/cyclecloud_install.py.base64')
   initial_params_json: loadTextContent('./files-to-load/encoded/initial_params.json.base64')

@@ -79,12 +79,68 @@ type additional_nfs_existing_t = {
   mountOptions: string?
 }
 
+type amlBlob_disabled_t = {
+  type: 'disabled'
+}
+
+@export()
+type remoteRegion_t = {
+  location: string
+  sku: string
+  osImage: string
+  @minValue(0)
+  @maxValue(1000)
+  maxNodes: int
+  useSpot: bool
+  computeSubnetId: string
+  lustreSubnetId: string
+  addressSpace: string
+  lustreTier: 'AMLFS-Durable-Premium-40' | 'AMLFS-Durable-Premium-125' | 'AMLFS-Durable-Premium-250' | 'AMLFS-Durable-Premium-500'
+  lustreCapacityInTib: int
+  zone: availabilityZone_t
+}
+
+@export()
+type multiRegion_t = {
+  @minValue(0)
+  @maxValue(4)
+  count: int?
+  amlfsDataMovement: bool?
+  homeFilesystemId: string?
+  @maxLength(4)
+  regions: remoteRegion_t[]
+}
+
+type amlBlob_existing_t = {
+  type: 'existing'
+  storageAccountId: string
+  container: string
+  loggingContainer: string
+  importPrefix: string?
+  assignHpcCacheRoles: bool
+}
+
+type amlBlob_new_t = {
+  type: 'new'
+  storageAccountName: string
+  container: string
+  loggingContainer: string
+  importPrefix: string?
+  assignHpcCacheRoles: bool
+  privateEndpoint: bool
+}
+
+@discriminator('type')
+@export()
+type amlBlobIntegration_t = amlBlob_disabled_t | amlBlob_existing_t | amlBlob_new_t
+
 type additional_aml_new_t = {
   type: 'aml-new'
   lustreTier: string
   lustreCapacityInTib: int
   mountPath: string
   availabilityZone: availabilityZone_t[]?
+  blobIntegration: amlBlobIntegration_t?
 }
 
 type additional_aml_existing_t = {

@@ -16,7 +16,7 @@ resource managedIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-
 }
 
 module ccwMIRoleAssignments './miRoleAssignments.bicep' = {
-  name: 'ccwRoleForLockerManagedIdentity'
+  name: name == 'ccwLockerManagedIdentity' ? 'ccwRoleForLockerManagedIdentity' : 'ccwRoleFor-${name}'
   params: {
     principalId: managedIdentity.properties.principalId
     roles: ['Storage Blob Data Reader']
@@ -25,7 +25,7 @@ module ccwMIRoleAssignments './miRoleAssignments.bicep' = {
 }
 
 module ccwMIMonitoringRoleAssignment './miMonitoringRoleAssignments.bicep' = if (monitoringEnabled) {
-  name: 'ccwMonitoringRoleForLockerManagedIdentity'
+  name: name == 'ccwLockerManagedIdentity' ? 'ccwMonitoringRoleForLockerManagedIdentity' : 'ccwMonitoringRoleFor-${name}'
   scope : resourceGroup(split(dcrId, '/')[4])
   params: {
     principalId: managedIdentity.properties.principalId
@@ -34,4 +34,5 @@ module ccwMIMonitoringRoleAssignment './miMonitoringRoleAssignments.bicep' = if 
 }
 
 output managedIdentityId string = managedIdentity.id
+output principalId string = managedIdentity.properties.principalId
 output managedIdentityClientId string = managedIdentity.properties.clientId
