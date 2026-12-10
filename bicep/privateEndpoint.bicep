@@ -94,3 +94,5 @@ resource privateEndpointDns 'Microsoft.Network/privateEndpoints/privateDnsZoneGr
   }
 }
 
+output privateDnsZoneId string = privateDnsZone.type == 'existing' ? existingPrivateDnsZone.id : (privateDnsZone.type == 'new' ? newPrivateDnsZone!.outputs.privateDnsZoneId : '')
+

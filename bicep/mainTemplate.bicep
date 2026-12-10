@@ -16,6 +16,7 @@ param entraIdInfo types.entra_t = { type: 'disabled' }
 param schedFilesystem types.schedFilesystem_t
 param sharedFilesystem types.sharedFilesystem_t
 param additionalFilesystem types.additionalFilesystem_t = { type: 'disabled' }
+param multiRegion types.multiRegion_t = { regions: [] }
 param network types.vnet_t
 param storagePrivateDnsZone types.privateDnsZone_t
 param clusterInitSpecs types.cluster_init_param_t = []
@@ -68,6 +69,7 @@ module makeCCWresources 'ccw.bicep' = {
     schedFilesystem: schedFilesystem
     sharedFilesystem: sharedFilesystem
     additionalFilesystem: additionalFilesystem
+    multiRegion: multiRegion
     network: network
     storagePrivateDnsZone: storagePrivateDnsZone
     clusterInitSpecs: clusterInitSpecs

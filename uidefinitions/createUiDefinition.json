@@ -986,6 +986,177 @@
                 "visible": "[and(equals(steps('filesystem').additional.filertype,'aml'),equals(steps('filesystem').additional.newexisting,'new'))]"
               },
               {
+                "name": "blobIntegrationEnabled",
+                "type": "Microsoft.Common.CheckBox",
+                "label": "Enable Azure Blob Storage integration (HSM)",
+                "toolTip": "Enable Hierarchical Storage Management (HSM) blob integration on the Azure Managed Lustre file system",
+                "defaultValue": false,
+                "constraints": {
+                  "required": false
+                },
+                "visible": "[and(equals(steps('filesystem').additional.filertype,'aml'),equals(steps('filesystem').additional.newexisting,'new'))]"
+              },
+              {
+                "name": "blobAccountChoice",
+                "type": "Microsoft.Common.OptionsGroup",
+                "label": "Blob storage account",
+                "defaultValue": "Create new storage account",
+                "toolTip": "Use an existing storage account with containers, or create a new storage account and containers",
+                "constraints": {
+                  "allowedValues": [
+                    {
+                      "label": "Use existing storage account",
+                      "value": "existing"
+                    },
+                    {
+                      "label": "Create new storage account",
+                      "value": "new"
+                    }
+                  ],
+                  "required": true
+                },
+                "visible": "[and(equals(steps('filesystem').additional.filertype,'aml'),equals(steps('filesystem').additional.newexisting,'new'),steps('filesystem').additional.blobIntegrationEnabled)]"
+              },
+              {
+                "name": "blobExistingStorageAccount",
+                "type": "Microsoft.Solutions.ResourceSelector",
+                "label": "Existing storage account",
+                "toolTip": "Select an existing Azure Storage account that contains the data and logging containers",
+                "resourceType": "Microsoft.Storage/storageAccounts",
+                "options": {
+                  "filter": {
+                    "subscription": "onBasics",
+                    "location": "onBasics"
+                  }
+                },
+                "constraints": {
+                  "required": true
+                },
+                "visible": "[and(equals(steps('filesystem').additional.filertype,'aml'),equals(steps('filesystem').additional.newexisting,'new'),steps('filesystem').additional.blobIntegrationEnabled,equals(steps('filesystem').additional.blobAccountChoice,'existing'))]"
+              },
+              {
+                "name": "blobExistingContainersApi",
+                "type": "Microsoft.Solutions.ArmApiControl",
+                "request": {
+                  "method": "GET",
+                  "path": "[concat(steps('filesystem').additional.blobExistingStorageAccount.id,'/blobServices/default/containers?api-version=2023-05-01')]"
+                }
+              },
+              {
+                "name": "blobExistingDataContainer",
+                "type": "Microsoft.Common.DropDown",
+                "label": "Data container",
+                "toolTip": "Blob container that will be used for HSM data",
+                "filter": true,
+                "constraints": {
+                  "allowedValues": "[if(contains(steps('filesystem').additional.blobExistingContainersApi,'value'),map(steps('filesystem').additional.blobExistingContainersApi.value, (item) => parse(concat('{\"label\":\"', item.name, '\",\"value\":\"', item.name, '\"}'))),parse('[]'))]",
+                  "required": true
+                },
+                "visible": "[and(equals(steps('filesystem').additional.filertype,'aml'),equals(steps('filesystem').additional.newexisting,'new'),steps('filesystem').additional.blobIntegrationEnabled,equals(steps('filesystem').additional.blobAccountChoice,'existing'))]"
+              },
+              {
+                "name": "blobExistingLoggingContainer",
+                "type": "Microsoft.Common.DropDown",
+                "label": "Logging container",
+                "toolTip": "Blob container used by AMLFS to write HSM logs (must differ from the data container)",
+                "filter": true,
+                "constraints": {
+                  "allowedValues": "[if(contains(steps('filesystem').additional.blobExistingContainersApi,'value'),map(steps('filesystem').additional.blobExistingContainersApi.value, (item) => parse(concat('{\"label\":\"', item.name, '\",\"value\":\"', item.name, '\"}'))),parse('[]'))]",
+                  "required": true
+                },
+                "visible": "[and(equals(steps('filesystem').additional.filertype,'aml'),equals(steps('filesystem').additional.newexisting,'new'),steps('filesystem').additional.blobIntegrationEnabled,equals(steps('filesystem').additional.blobAccountChoice,'existing'))]"
+              },
+              {
+                "name": "blobNewStorageAccountName",
+                "type": "Microsoft.Common.TextBox",
+                "label": "New storage account name",
+                "toolTip": "Name for the new Azure Storage account that will be created for blob integration",
+                "defaultValue": "",
+                "constraints": {
+                  "required": true,
+                  "regex": "^[a-z0-9]{3,24}$",
+                  "validationMessage": "Storage account names must be 3-24 characters, lowercase letters and numbers only."
+                },
+                "visible": "[and(equals(steps('filesystem').additional.filertype,'aml'),equals(steps('filesystem').additional.newexisting,'new'),steps('filesystem').additional.blobIntegrationEnabled,equals(steps('filesystem').additional.blobAccountChoice,'new'))]"
+              },
+              {
+                "name": "blobNewDataContainer",
+                "type": "Microsoft.Common.TextBox",
+                "label": "Data container name",
+                "toolTip": "Name for the blob container that will hold HSM data",
+                "defaultValue": "data",
+                "constraints": {
+                  "required": true,
+                  "regex": "^[a-z0-9](?:[a-z0-9]|(?<!-)-){1,61}[a-z0-9]$",
+                  "validationMessage": "Container name must be 3-63 chars, lowercase letters, numbers and dashes (not at start/end)."
+                },
+                "visible": "[and(equals(steps('filesystem').additional.filertype,'aml'),equals(steps('filesystem').additional.newexisting,'new'),steps('filesystem').additional.blobIntegrationEnabled,equals(steps('filesystem').additional.blobAccountChoice,'new'))]"
+              },
+              {
+                "name": "blobNewLoggingContainer",
+                "type": "Microsoft.Common.TextBox",
+                "label": "Logging container name",
+                "toolTip": "Name for the blob container that will hold HSM logs (must differ from data container)",
+                "defaultValue": "logs",
+                "constraints": {
+                  "required": true,
+                  "regex": "^[a-z0-9](?:[a-z0-9]|(?<!-)-){1,61}[a-z0-9]$",
+                  "validationMessage": "Container name must be 3-63 chars, lowercase letters, numbers and dashes (not at start/end)."
+                },
+                "visible": "[and(equals(steps('filesystem').additional.filertype,'aml'),equals(steps('filesystem').additional.newexisting,'new'),steps('filesystem').additional.blobIntegrationEnabled,equals(steps('filesystem').additional.blobAccountChoice,'new'))]"
+              },
+              {
+                "name": "blobImportPrefix",
+                "type": "Microsoft.Common.TextBox",
+                "label": "Import prefix (optional)",
+                "toolTip": "Optional prefix used by AMLFS HSM blob import (leave empty to import all blobs)",
+                "defaultValue": "",
+                "constraints": {
+                  "required": false
+                },
+                "visible": "[and(equals(steps('filesystem').additional.filertype,'aml'),equals(steps('filesystem').additional.newexisting,'new'),steps('filesystem').additional.blobIntegrationEnabled)]"
+              },
+              {
+                "name": "blobPrivateEndpoint",
+                "type": "Microsoft.Common.CheckBox",
+                "label": "Deploy private endpoint for new storage account",
+                "toolTip": "Restrict network access to the new storage account by deploying a private endpoint in the CycleCloud subnet",
+                "defaultValue": false,
+                "constraints": {
+                  "required": false
+                },
+                "visible": "[and(equals(steps('filesystem').additional.filertype,'aml'),equals(steps('filesystem').additional.newexisting,'new'),steps('filesystem').additional.blobIntegrationEnabled,equals(steps('filesystem').additional.blobAccountChoice,'new'))]"
+              },
+              {
+                "name": "blobAssignHpcCacheRoles",
+                "type": "Microsoft.Common.CheckBox",
+                "label": "Assign roles on storage account to HPC Cache Resource Provider",
+                "toolTip": "Assign Storage Account Contributor and Storage Blob Data Contributor on the storage account to the HPC Cache Resource Provider service principal",
+                "defaultValue": false,
+                "constraints": {
+                  "required": false
+                },
+                "visible": "[and(equals(steps('filesystem').additional.filertype,'aml'),equals(steps('filesystem').additional.newexisting,'new'),steps('filesystem').additional.blobIntegrationEnabled)]"
+              },
+              {
+                "name": "blobExistingRoleWarning",
+                "type": "Microsoft.Common.InfoBox",
+                "visible": "[and(equals(steps('filesystem').additional.filertype,'aml'),equals(steps('filesystem').additional.newexisting,'new'),steps('filesystem').additional.blobIntegrationEnabled,equals(steps('filesystem').additional.blobAccountChoice,'existing'),steps('filesystem').additional.blobAssignHpcCacheRoles)]",
+                "options": {
+                  "icon": "Warning",
+                  "text": "Enabling this option requires the principal performing this deployment to have permissions to assign roles on the selected storage account (typically User Access Administrator or Owner). The HPC Cache Resource Provider will be granted both 'Storage Account Contributor' and 'Storage Blob Data Contributor' on the storage account."
+                }
+              },
+              {
+                "name": "blobNewRoleWarning",
+                "type": "Microsoft.Common.InfoBox",
+                "visible": "[and(equals(steps('filesystem').additional.filertype,'aml'),equals(steps('filesystem').additional.newexisting,'new'),steps('filesystem').additional.blobIntegrationEnabled,equals(steps('filesystem').additional.blobAccountChoice,'new'))]",
+                "options": {
+                  "icon": "Warning",
+                  "text": "The deployment grants you (the deployment caller) Storage Account Contributor and Storage Blob Data Contributor on the new HSM storage account. You must have permission to assign these roles. Selecting the HPC Cache role option also grants them to the resource provider."
+                }
+              },
+              {
                 "name": "ipAddressNfs",
                 "type": "Microsoft.Common.TextBox",
                 "label": "IP Address",
@@ -2509,6 +2680,428 @@
         "label": "Advanced",
         "elements": [
           {
+            "name": "multiRegion",
+            "type": "Microsoft.Common.Section",
+            "label": "Multi-region compute",
+            "elements": [
+              {
+                "name": "enabled",
+                "type": "Microsoft.Common.CheckBox",
+                "label": "Enable multi-region deployment (preview)",
+                "toolTip": "Add Slurm compute partitions in other regions. The Basics region remains home to the scheduler and shared storage.",
+                "defaultValue": false,
+                "constraints": { "required": false }
+              },
+              {
+                "name": "count",
+                "type": "Microsoft.Common.Slider",
+                "label": "Number of additional regions",
+                "min": 1, "max": 4, "step": 1, "defaultValue": 1,
+                "showStepMarkers": true,
+                "visible": "[equals(steps('advancedSettings').multiRegion.enabled, true)]"
+              },
+              {
+                "name": "amlfsDataMovement",
+                "type": "Microsoft.Common.CheckBox",
+                "label": "Enable AMLFS data movement",
+                "defaultValue": false,
+                "visible": "[equals(steps('advancedSettings').multiRegion.enabled, true)]"
+              },
+              {
+                "name": "requirementsInfo",
+                "type": "Microsoft.Common.InfoBox",
+                "visible": "[and(equals(steps('advancedSettings').multiRegion.enabled, true), or(not(and(equals(steps('filesystem').additionalCheck.checkbox, true), equals(steps('filesystem').additional.filertype, 'aml'))), and(equals(steps('filesystem').additional.newexisting, 'new'), not(equals(steps('filesystem').additional.blobIntegrationEnabled, true))), equals(steps('filesystem').additional.newexisting, 'existing'), equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true)))]",
+                "options": {
+                  "icon": "[if(or(not(and(equals(steps('filesystem').additionalCheck.checkbox, true), equals(steps('filesystem').additional.filertype, 'aml'))), and(equals(steps('filesystem').additional.newexisting, 'new'), not(equals(steps('filesystem').additional.blobIntegrationEnabled, true)))), 'Error', 'Warning')]",
+                  "text": "[concat(if(not(and(equals(steps('filesystem').additionalCheck.checkbox, true), equals(steps('filesystem').additional.filertype, 'aml'))), 'Additional regions require Azure Managed Lustre with Blob Storage integration (HSM) in the primary region. On the File-system tab, select Add another file-system mount and choose Azure Managed Lustre.', if(equals(steps('filesystem').additional.newexisting, 'existing'), 'Verify that Blob Storage integration (HSM) is enabled on the existing primary Azure Managed Lustre file system. The MGS IP address alone cannot confirm this setting.', if(and(equals(steps('filesystem').additional.newexisting, 'new'), not(equals(steps('filesystem').additional.blobIntegrationEnabled, true))), 'On the File-system tab, select Enable Azure Blob Storage integration (HSM) for the primary Azure Managed Lustre file system before selecting an additional region.', ''))), if(equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true), concat(if(or(not(and(equals(steps('filesystem').additionalCheck.checkbox, true), equals(steps('filesystem').additional.filertype, 'aml'))), equals(steps('filesystem').additional.newexisting, 'existing'), and(equals(steps('filesystem').additional.newexisting, 'new'), not(equals(steps('filesystem').additional.blobIntegrationEnabled, true)))), decodeUriComponent('%0A%0A'), ''), 'Each additional region will have a separately billed Azure Managed Lustre file system using the primary HSM containers. Use images with kernel-matched Lustre clients. The scheduler needs filesystem-scoped transfer permissions; deploying these grants requires RBAC administration rights.'), ''))]"
+                }
+              },
+              {
+                "name": "homeFilesystem", "type": "Microsoft.Solutions.ResourceSelector", "label": "Existing primary Azure Managed Lustre file system",
+                "resourceType": "Microsoft.StorageCache/amlFileSystems",
+                "options": { "filter": { "subscription": "onBasics", "location": "onBasics" } },
+                "constraints": { "required": true },
+                "visible": "[and(equals(steps('advancedSettings').multiRegion.enabled, true), equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true), equals(steps('filesystem').additionalCheck.checkbox, true), equals(steps('filesystem').additional.newexisting, 'existing'), equals(steps('filesystem').additional.filertype, 'aml'))]"
+              },
+              {
+                "name": "networks",
+                "type": "Microsoft.Solutions.ArmApiControl",
+                "request": {
+                  "method": "GET",
+                  "path": "[if(equals(steps('advancedSettings').multiRegion.enabled, true), concat(subscription().id, '/providers/Microsoft.Network/virtualNetworks?api-version=2024-05-01'), concat(subscription().id, '?api-version=2022-12-01'))]"
+                }
+              }
+            ]
+          },
+          {
+            "name": "remote1", "type": "Microsoft.Common.Section", "label": "Additional region 1",
+            "visible": "[equals(steps('advancedSettings').multiRegion.enabled, true)]",
+            "elements": [
+              {
+                "name": "region", "type": "Microsoft.Common.DropDown", "label": "Region", "filter": true,
+                "constraints": { "required": true, "allowedValues": "[if(and(equals(steps('filesystem').additionalCheck.checkbox, true), equals(steps('filesystem').additional.filertype, 'aml'), or(equals(steps('filesystem').additional.newexisting, 'existing'), and(equals(steps('filesystem').additional.newexisting, 'new'), equals(steps('filesystem').additional.blobIntegrationEnabled, true)))), map(filter(if(contains(coalesce(steps('basics').locationInfoApi, parse('{}')), 'value'), steps('basics').locationInfoApi.value, parse('[]')), (loc) => and(equals(loc.metadata.regionType, 'Physical'), not(equals(loc.name, location())))), (loc) => parse(concat('{\"label\":\"', loc.displayName, '\",\"value\":\"', loc.name, '\"}'))), parse('[]'))]" }
+              },
+              {
+                "name": "sku", "type": "Microsoft.Compute.SizeSelector", "label": "Compute VM size",
+                "toolTip": "The Azure size picker uses the Basics region. Ensure the selected size is available in this additional region.",
+                "recommendedSizes": ["Standard_F2s_v2", "Standard_D4as_v5"], "osPlatform": "Linux",
+                "options": { "hideDiskTypeFilter": true },
+                "visible": "[not(empty(coalesce(steps('advancedSettings').remote1.region, '')))]"
+              },
+              {
+                "name": "ImageName", "type": "Microsoft.Common.DropDown", "label": "OS image", "defaultValue": "Ubuntu 24.04",
+                "constraints": { "required": true, "allowedValues": [
+                  { "label": "Ubuntu 24.04", "value": "cycle.image.ubuntu24" },
+                  { "label": "Ubuntu 22.04", "value": "cycle.image.ubuntu22" },
+                  { "label": "Alma Linux 8", "value": "almalinux8" },
+                  { "label": "Alma Linux 9", "value": "almalinux9" },
+                  { "label": "Custom image", "value": "custom" }
+                ] },
+                "visible": "[not(coalesce(steps('scheduler').schedulerSection.universalImage, false))]"
+              },
+              {
+                "name": "customImageName", "type": "Microsoft.Common.TextBox", "label": "Custom image URN or resource ID",
+                "constraints": { "required": true, "regex": "^.{1,}$", "validationMessage": "Enter the Marketplace image URN or Azure image resource ID." },
+                "visible": "[and(not(coalesce(steps('scheduler').schedulerSection.universalImage, false)), equals(steps('advancedSettings').remote1.ImageName, 'custom'))]"
+              },
+              {
+                "name": "maxNodes", "type": "Microsoft.Common.TextBox", "label": "Maximum number of nodes", "defaultValue": "16",
+                "toolTip": "Maximum compute nodes in this region. Enter 0 to disable compute nodes here.",
+                "constraints": { "required": true, "regex": "^(?:0|[1-9][0-9]{0,2}|1000)$", "validationMessage": "Enter a whole number from 0 to 1000." }
+              },
+              {
+                "name": "useSpot", "type": "Microsoft.Common.CheckBox", "label": "Enable Azure Spot", "defaultValue": false,
+                "toolTip": "Use Spot VMs for this region's compute nodes. Azure can evict them when capacity is needed."
+              },
+              {
+                "name": "existingNetwork", "type": "Microsoft.Common.CheckBox", "label": "Use an existing virtual network and subnet", "defaultValue": false,
+                "toolTip": "Leave unchecked to generate the compute network and subnet automatically."
+              },
+              {
+                "name": "vnetId", "type": "Microsoft.Common.DropDown", "label": "Virtual network", "filter": true,
+                "visible": "[equals(steps('advancedSettings').remote1.existingNetwork, true)]",
+                "constraints": { "required": true, "allowedValues": "[map(filter(if(contains(coalesce(steps('advancedSettings').multiRegion.networks, parse('{}')), 'value'), steps('advancedSettings').multiRegion.networks.value, parse('[]')), (network) => equals(network.location, steps('advancedSettings').remote1.region)), (network) => parse(concat('{\"label\":\"', network.name, ' (', first(skip(split(network.id, '/'), 4)), ')\",\"value\":\"', network.id, '\"}')))]" }
+              },
+              {
+                "name": "subnets", "type": "Microsoft.Solutions.ArmApiControl",
+                "request": { "method": "GET", "path": "[if(and(equals(steps('advancedSettings').multiRegion.enabled, true), equals(steps('advancedSettings').remote1.existingNetwork, true), not(empty(coalesce(steps('advancedSettings').remote1.vnetId, '')))), concat(steps('advancedSettings').remote1.vnetId, '/subnets?api-version=2024-05-01'), concat(subscription().id, '?api-version=2022-12-01'))]" }
+              },
+              {
+                "name": "subnetId", "type": "Microsoft.Common.DropDown", "label": "Compute subnet", "filter": true,
+                "visible": "[equals(steps('advancedSettings').remote1.existingNetwork, true)]",
+                "constraints": { "required": true, "allowedValues": "[map(filter(if(contains(coalesce(steps('advancedSettings').remote1.subnets, parse('{}')), 'value'), steps('advancedSettings').remote1.subnets.value, parse('[]')), (subnet) => startsWith(toLower(subnet.id), toLower(concat(steps('advancedSettings').remote1.vnetId, '/subnets/')))), (subnet) => parse(concat('{\"label\":\"', subnet.name, '\",\"value\":\"', subnet.id, '\"}')))]" }
+              },
+              {
+                "name": "addressSpace", "type": "Microsoft.Common.TextBox", "label": "New regional VNet address range", "defaultValue": "10.240.0.0/20", "toolTip": "Use an IPAM-approved /20 that does not overlap any connected network.",
+                "constraints": { "required": true, "regex": "^(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.(?:0|16|32|48|64|80|96|112|128|144|160|176|192|208|224|240)\\.0/20$", "validationMessage": "Enter an aligned IPv4 /20 network." }, "visible": "[not(equals(steps('advancedSettings').remote1.existingNetwork, true))]"
+              },
+              {
+                "name": "lustreSubnetId", "type": "Microsoft.Common.DropDown", "label": "Dedicated AMLFS subnet", "filter": true,
+                "constraints": { "required": true, "allowedValues": "[map(filter(if(contains(coalesce(steps('advancedSettings').remote1.subnets, parse('{}')), 'value'), steps('advancedSettings').remote1.subnets.value, parse('[]')), (item) => and(startsWith(toLower(item.id), toLower(concat(steps('advancedSettings').remote1.vnetId, '/subnets/'))), not(equals(item.id, steps('advancedSettings').remote1.subnetId)))), (item) => parse(concat('{\"label\":\"', item.name, '\",\"value\":\"', item.id, '\"}')))]" },
+                "visible": "[and(equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true), equals(steps('advancedSettings').remote1.existingNetwork, true))]"
+              },
+              {
+                "name": "zone", "type": "Microsoft.Common.DropDown", "label": "AMLFS availability zone", "defaultValue": "1", "toolTip": "Choose a zone that supports this Lustre tier in this region.", "constraints": { "required": true, "allowedValues": [{"label":"1","value":"1"},{"label":"2","value":"2"},{"label":"3","value":"3"}] }, "visible": "[equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true)]"
+              },
+              {
+                "name": "lustreTier", "type": "Microsoft.Common.DropDown", "label": "AMLFS tier",
+                "defaultValue": "AMLFS-Durable-Premium-500 (500 MB/s per TB)",
+                "constraints": { "required": true, "allowedValues": [
+                  { "label": "AMLFS-Durable-Premium-40 (40 MB/s per TB)", "value": "AMLFS-Durable-Premium-40" },
+                  { "label": "AMLFS-Durable-Premium-125 (125 MB/s per TB)", "value": "AMLFS-Durable-Premium-125" },
+                  { "label": "AMLFS-Durable-Premium-250 (250 MB/s per TB)", "value": "AMLFS-Durable-Premium-250" },
+                  { "label": "AMLFS-Durable-Premium-500 (500 MB/s per TB)", "value": "AMLFS-Durable-Premium-500" }
+                ] },
+                "visible": "[and(equals(steps('advancedSettings').multiRegion.enabled, true), equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true))]"
+              },
+              {
+                "name": "lustreCapacityInTib", "type": "Microsoft.Common.Slider", "label": "AMLFS capacity", "subLabel": "TiB",
+                "min": "[if(endsWith(coalesce(steps('advancedSettings').remote1.lustreTier,''),'-40'),48,if(endsWith(coalesce(steps('advancedSettings').remote1.lustreTier,''),'-125'),16,if(endsWith(coalesce(steps('advancedSettings').remote1.lustreTier,''),'-250'),8,4)))]",
+                "max": "[if(endsWith(coalesce(steps('advancedSettings').remote1.lustreTier,''),'-40'),12768,if(endsWith(coalesce(steps('advancedSettings').remote1.lustreTier,''),'-125'),4096,if(endsWith(coalesce(steps('advancedSettings').remote1.lustreTier,''),'-250'),2048,1024)))]",
+                "step": "[if(endsWith(coalesce(steps('advancedSettings').remote1.lustreTier,''),'-40'),48,if(endsWith(coalesce(steps('advancedSettings').remote1.lustreTier,''),'-125'),16,if(endsWith(coalesce(steps('advancedSettings').remote1.lustreTier,''),'-250'),8,4)))]",
+                "defaultValue": "[if(endsWith(coalesce(steps('advancedSettings').remote1.lustreTier,''),'-40'),48,if(endsWith(coalesce(steps('advancedSettings').remote1.lustreTier,''),'-125'),16,if(endsWith(coalesce(steps('advancedSettings').remote1.lustreTier,''),'-250'),8,4)))]",
+                "constraints": { "required": true },
+                "visible": "[and(equals(steps('advancedSettings').multiRegion.enabled, true), equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true))]"
+              }
+            ]
+          },
+          {
+            "name": "remote2", "type": "Microsoft.Common.Section", "label": "Additional region 2",
+            "visible": "[and(equals(steps('advancedSettings').multiRegion.enabled, true), greaterOrEquals(coalesce(steps('advancedSettings').multiRegion.count, 0), 2))]",
+            "elements": [
+              {
+                "name": "region", "type": "Microsoft.Common.DropDown", "label": "Region", "filter": true,
+                "constraints": { "required": true, "allowedValues": "[map(filter(if(contains(coalesce(steps('basics').locationInfoApi, parse('{}')), 'value'), steps('basics').locationInfoApi.value, parse('[]')), (loc) => and(equals(loc.metadata.regionType, 'Physical'), not(equals(loc.name, location())), not(equals(loc.name, steps('advancedSettings').remote1.region)))), (loc) => parse(concat('{\"label\":\"', loc.displayName, '\",\"value\":\"', loc.name, '\"}')))]" }
+              },
+              {
+                "name": "sku", "type": "Microsoft.Compute.SizeSelector", "label": "Compute VM size",
+                "toolTip": "The Azure size picker uses the Basics region. Ensure the selected size is available in this additional region.",
+                "recommendedSizes": ["Standard_F2s_v2", "Standard_D4as_v5"], "osPlatform": "Linux",
+                "options": { "hideDiskTypeFilter": true },
+                "visible": "[not(empty(coalesce(steps('advancedSettings').remote2.region, '')))]"
+              },
+              {
+                "name": "ImageName", "type": "Microsoft.Common.DropDown", "label": "OS image", "defaultValue": "Ubuntu 24.04",
+                "constraints": { "required": true, "allowedValues": [
+                  { "label": "Ubuntu 24.04", "value": "cycle.image.ubuntu24" },
+                  { "label": "Ubuntu 22.04", "value": "cycle.image.ubuntu22" },
+                  { "label": "Alma Linux 8", "value": "almalinux8" },
+                  { "label": "Alma Linux 9", "value": "almalinux9" },
+                  { "label": "Custom image", "value": "custom" }
+                ] },
+                "visible": "[not(coalesce(steps('scheduler').schedulerSection.universalImage, false))]"
+              },
+              {
+                "name": "customImageName", "type": "Microsoft.Common.TextBox", "label": "Custom image URN or resource ID",
+                "constraints": { "required": true, "regex": "^.{1,}$", "validationMessage": "Enter the Marketplace image URN or Azure image resource ID." },
+                "visible": "[and(not(coalesce(steps('scheduler').schedulerSection.universalImage, false)), equals(steps('advancedSettings').remote2.ImageName, 'custom'))]"
+              },
+              {
+                "name": "maxNodes", "type": "Microsoft.Common.TextBox", "label": "Maximum number of nodes", "defaultValue": "16",
+                "toolTip": "Maximum compute nodes in this region. Enter 0 to disable compute nodes here.",
+                "constraints": { "required": true, "regex": "^(?:0|[1-9][0-9]{0,2}|1000)$", "validationMessage": "Enter a whole number from 0 to 1000." }
+              },
+              {
+                "name": "useSpot", "type": "Microsoft.Common.CheckBox", "label": "Enable Azure Spot", "defaultValue": false,
+                "toolTip": "Use Spot VMs for this region's compute nodes. Azure can evict them when capacity is needed."
+              },
+              {
+                "name": "existingNetwork", "type": "Microsoft.Common.CheckBox", "label": "Use an existing virtual network and subnet", "defaultValue": false,
+                "toolTip": "Leave unchecked to generate the compute network and subnet automatically."
+              },
+              {
+                "name": "vnetId", "type": "Microsoft.Common.DropDown", "label": "Virtual network", "filter": true,
+                "visible": "[equals(steps('advancedSettings').remote2.existingNetwork, true)]",
+                "constraints": { "required": true, "allowedValues": "[map(filter(if(contains(coalesce(steps('advancedSettings').multiRegion.networks, parse('{}')), 'value'), steps('advancedSettings').multiRegion.networks.value, parse('[]')), (network) => equals(network.location, steps('advancedSettings').remote2.region)), (network) => parse(concat('{\"label\":\"', network.name, ' (', first(skip(split(network.id, '/'), 4)), ')\",\"value\":\"', network.id, '\"}')))]" }
+              },
+              {
+                "name": "subnets", "type": "Microsoft.Solutions.ArmApiControl",
+                "request": { "method": "GET", "path": "[if(and(equals(steps('advancedSettings').multiRegion.enabled, true), greaterOrEquals(coalesce(steps('advancedSettings').multiRegion.count, 0), 2), equals(steps('advancedSettings').remote2.existingNetwork, true), not(empty(coalesce(steps('advancedSettings').remote2.vnetId, '')))), concat(steps('advancedSettings').remote2.vnetId, '/subnets?api-version=2024-05-01'), concat(subscription().id, '?api-version=2022-12-01'))]" }
+              },
+              {
+                "name": "subnetId", "type": "Microsoft.Common.DropDown", "label": "Compute subnet", "filter": true,
+                "visible": "[equals(steps('advancedSettings').remote2.existingNetwork, true)]",
+                "constraints": { "required": true, "allowedValues": "[map(filter(if(contains(coalesce(steps('advancedSettings').remote2.subnets, parse('{}')), 'value'), steps('advancedSettings').remote2.subnets.value, parse('[]')), (subnet) => startsWith(toLower(subnet.id), toLower(concat(steps('advancedSettings').remote2.vnetId, '/subnets/')))), (subnet) => parse(concat('{\"label\":\"', subnet.name, '\",\"value\":\"', subnet.id, '\"}')))]" }
+              },
+              {
+                "name": "addressSpace", "type": "Microsoft.Common.TextBox", "label": "New regional VNet address range", "defaultValue": "10.240.16.0/20", "toolTip": "Use an IPAM-approved /20 that does not overlap any connected network.",
+                "constraints": { "required": true, "regex": "^(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.(?:0|16|32|48|64|80|96|112|128|144|160|176|192|208|224|240)\\.0/20$", "validationMessage": "Enter an aligned IPv4 /20 network." }, "visible": "[not(equals(steps('advancedSettings').remote2.existingNetwork, true))]"
+              },
+              {
+                "name": "lustreSubnetId", "type": "Microsoft.Common.DropDown", "label": "Dedicated AMLFS subnet", "filter": true,
+                "constraints": { "required": true, "allowedValues": "[map(filter(if(contains(coalesce(steps('advancedSettings').remote2.subnets, parse('{}')), 'value'), steps('advancedSettings').remote2.subnets.value, parse('[]')), (item) => and(startsWith(toLower(item.id), toLower(concat(steps('advancedSettings').remote2.vnetId, '/subnets/'))), not(equals(item.id, steps('advancedSettings').remote2.subnetId)))), (item) => parse(concat('{\"label\":\"', item.name, '\",\"value\":\"', item.id, '\"}')))]" },
+                "visible": "[and(equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true), equals(steps('advancedSettings').remote2.existingNetwork, true))]"
+              },
+              {
+                "name": "zone", "type": "Microsoft.Common.DropDown", "label": "AMLFS availability zone", "defaultValue": "1", "toolTip": "Choose a zone that supports this Lustre tier in this region.", "constraints": { "required": true, "allowedValues": [{"label":"1","value":"1"},{"label":"2","value":"2"},{"label":"3","value":"3"}] }, "visible": "[equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true)]"
+              },
+              {
+                "name": "lustreTier", "type": "Microsoft.Common.DropDown", "label": "AMLFS tier",
+                "defaultValue": "AMLFS-Durable-Premium-500 (500 MB/s per TB)",
+                "constraints": { "required": true, "allowedValues": [
+                  { "label": "AMLFS-Durable-Premium-40 (40 MB/s per TB)", "value": "AMLFS-Durable-Premium-40" },
+                  { "label": "AMLFS-Durable-Premium-125 (125 MB/s per TB)", "value": "AMLFS-Durable-Premium-125" },
+                  { "label": "AMLFS-Durable-Premium-250 (250 MB/s per TB)", "value": "AMLFS-Durable-Premium-250" },
+                  { "label": "AMLFS-Durable-Premium-500 (500 MB/s per TB)", "value": "AMLFS-Durable-Premium-500" }
+                ] },
+                "visible": "[and(equals(steps('advancedSettings').multiRegion.enabled, true), equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true))]"
+              },
+              {
+                "name": "lustreCapacityInTib", "type": "Microsoft.Common.Slider", "label": "AMLFS capacity", "subLabel": "TiB",
+                "min": "[if(endsWith(coalesce(steps('advancedSettings').remote2.lustreTier,''),'-40'),48,if(endsWith(coalesce(steps('advancedSettings').remote2.lustreTier,''),'-125'),16,if(endsWith(coalesce(steps('advancedSettings').remote2.lustreTier,''),'-250'),8,4)))]",
+                "max": "[if(endsWith(coalesce(steps('advancedSettings').remote2.lustreTier,''),'-40'),12768,if(endsWith(coalesce(steps('advancedSettings').remote2.lustreTier,''),'-125'),4096,if(endsWith(coalesce(steps('advancedSettings').remote2.lustreTier,''),'-250'),2048,1024)))]",
+                "step": "[if(endsWith(coalesce(steps('advancedSettings').remote2.lustreTier,''),'-40'),48,if(endsWith(coalesce(steps('advancedSettings').remote2.lustreTier,''),'-125'),16,if(endsWith(coalesce(steps('advancedSettings').remote2.lustreTier,''),'-250'),8,4)))]",
+                "defaultValue": "[if(endsWith(coalesce(steps('advancedSettings').remote2.lustreTier,''),'-40'),48,if(endsWith(coalesce(steps('advancedSettings').remote2.lustreTier,''),'-125'),16,if(endsWith(coalesce(steps('advancedSettings').remote2.lustreTier,''),'-250'),8,4)))]",
+                "constraints": { "required": true },
+                "visible": "[and(equals(steps('advancedSettings').multiRegion.enabled, true), equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true))]"
+              }
+            ]
+          },
+          {
+            "name": "remote3", "type": "Microsoft.Common.Section", "label": "Additional region 3",
+            "visible": "[and(equals(steps('advancedSettings').multiRegion.enabled, true), greaterOrEquals(coalesce(steps('advancedSettings').multiRegion.count, 0), 3))]",
+            "elements": [
+              {
+                "name": "region", "type": "Microsoft.Common.DropDown", "label": "Region", "filter": true,
+                "constraints": { "required": true, "allowedValues": "[map(filter(if(contains(coalesce(steps('basics').locationInfoApi, parse('{}')), 'value'), steps('basics').locationInfoApi.value, parse('[]')), (loc) => and(equals(loc.metadata.regionType, 'Physical'), not(equals(loc.name, location())), not(equals(loc.name, steps('advancedSettings').remote1.region)), not(equals(loc.name, steps('advancedSettings').remote2.region)))), (loc) => parse(concat('{\"label\":\"', loc.displayName, '\",\"value\":\"', loc.name, '\"}')))]" }
+              },
+              {
+                "name": "sku", "type": "Microsoft.Compute.SizeSelector", "label": "Compute VM size",
+                "toolTip": "The Azure size picker uses the Basics region. Ensure the selected size is available in this additional region.",
+                "recommendedSizes": ["Standard_F2s_v2", "Standard_D4as_v5"], "osPlatform": "Linux",
+                "options": { "hideDiskTypeFilter": true },
+                "visible": "[not(empty(coalesce(steps('advancedSettings').remote3.region, '')))]"
+              },
+              {
+                "name": "ImageName", "type": "Microsoft.Common.DropDown", "label": "OS image", "defaultValue": "Ubuntu 24.04",
+                "constraints": { "required": true, "allowedValues": [
+                  { "label": "Ubuntu 24.04", "value": "cycle.image.ubuntu24" },
+                  { "label": "Ubuntu 22.04", "value": "cycle.image.ubuntu22" },
+                  { "label": "Alma Linux 8", "value": "almalinux8" },
+                  { "label": "Alma Linux 9", "value": "almalinux9" },
+                  { "label": "Custom image", "value": "custom" }
+                ] },
+                "visible": "[not(coalesce(steps('scheduler').schedulerSection.universalImage, false))]"
+              },
+              {
+                "name": "customImageName", "type": "Microsoft.Common.TextBox", "label": "Custom image URN or resource ID",
+                "constraints": { "required": true, "regex": "^.{1,}$", "validationMessage": "Enter the Marketplace image URN or Azure image resource ID." },
+                "visible": "[and(not(coalesce(steps('scheduler').schedulerSection.universalImage, false)), equals(steps('advancedSettings').remote3.ImageName, 'custom'))]"
+              },
+              {
+                "name": "maxNodes", "type": "Microsoft.Common.TextBox", "label": "Maximum number of nodes", "defaultValue": "16",
+                "toolTip": "Maximum compute nodes in this region. Enter 0 to disable compute nodes here.",
+                "constraints": { "required": true, "regex": "^(?:0|[1-9][0-9]{0,2}|1000)$", "validationMessage": "Enter a whole number from 0 to 1000." }
+              },
+              {
+                "name": "useSpot", "type": "Microsoft.Common.CheckBox", "label": "Enable Azure Spot", "defaultValue": false,
+                "toolTip": "Use Spot VMs for this region's compute nodes. Azure can evict them when capacity is needed."
+              },
+              {
+                "name": "existingNetwork", "type": "Microsoft.Common.CheckBox", "label": "Use an existing virtual network and subnet", "defaultValue": false,
+                "toolTip": "Leave unchecked to generate the compute network and subnet automatically."
+              },
+              {
+                "name": "vnetId", "type": "Microsoft.Common.DropDown", "label": "Virtual network", "filter": true,
+                "visible": "[equals(steps('advancedSettings').remote3.existingNetwork, true)]",
+                "constraints": { "required": true, "allowedValues": "[map(filter(if(contains(coalesce(steps('advancedSettings').multiRegion.networks, parse('{}')), 'value'), steps('advancedSettings').multiRegion.networks.value, parse('[]')), (network) => equals(network.location, steps('advancedSettings').remote3.region)), (network) => parse(concat('{\"label\":\"', network.name, ' (', first(skip(split(network.id, '/'), 4)), ')\",\"value\":\"', network.id, '\"}')))]" }
+              },
+              {
+                "name": "subnets", "type": "Microsoft.Solutions.ArmApiControl",
+                "request": { "method": "GET", "path": "[if(and(equals(steps('advancedSettings').multiRegion.enabled, true), greaterOrEquals(coalesce(steps('advancedSettings').multiRegion.count, 0), 3), equals(steps('advancedSettings').remote3.existingNetwork, true), not(empty(coalesce(steps('advancedSettings').remote3.vnetId, '')))), concat(steps('advancedSettings').remote3.vnetId, '/subnets?api-version=2024-05-01'), concat(subscription().id, '?api-version=2022-12-01'))]" }
+              },
+              {
+                "name": "subnetId", "type": "Microsoft.Common.DropDown", "label": "Compute subnet", "filter": true,
+                "visible": "[equals(steps('advancedSettings').remote3.existingNetwork, true)]",
+                "constraints": { "required": true, "allowedValues": "[map(filter(if(contains(coalesce(steps('advancedSettings').remote3.subnets, parse('{}')), 'value'), steps('advancedSettings').remote3.subnets.value, parse('[]')), (subnet) => startsWith(toLower(subnet.id), toLower(concat(steps('advancedSettings').remote3.vnetId, '/subnets/')))), (subnet) => parse(concat('{\"label\":\"', subnet.name, '\",\"value\":\"', subnet.id, '\"}')))]" }
+              },
+              {
+                "name": "addressSpace", "type": "Microsoft.Common.TextBox", "label": "New regional VNet address range", "defaultValue": "10.240.32.0/20", "toolTip": "Use an IPAM-approved /20 that does not overlap any connected network.",
+                "constraints": { "required": true, "regex": "^(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.(?:0|16|32|48|64|80|96|112|128|144|160|176|192|208|224|240)\\.0/20$", "validationMessage": "Enter an aligned IPv4 /20 network." }, "visible": "[not(equals(steps('advancedSettings').remote3.existingNetwork, true))]"
+              },
+              {
+                "name": "lustreSubnetId", "type": "Microsoft.Common.DropDown", "label": "Dedicated AMLFS subnet", "filter": true,
+                "constraints": { "required": true, "allowedValues": "[map(filter(if(contains(coalesce(steps('advancedSettings').remote3.subnets, parse('{}')), 'value'), steps('advancedSettings').remote3.subnets.value, parse('[]')), (item) => and(startsWith(toLower(item.id), toLower(concat(steps('advancedSettings').remote3.vnetId, '/subnets/'))), not(equals(item.id, steps('advancedSettings').remote3.subnetId)))), (item) => parse(concat('{\"label\":\"', item.name, '\",\"value\":\"', item.id, '\"}')))]" },
+                "visible": "[and(equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true), equals(steps('advancedSettings').remote3.existingNetwork, true))]"
+              },
+              {
+                "name": "zone", "type": "Microsoft.Common.DropDown", "label": "AMLFS availability zone", "defaultValue": "1", "toolTip": "Choose a zone that supports this Lustre tier in this region.", "constraints": { "required": true, "allowedValues": [{"label":"1","value":"1"},{"label":"2","value":"2"},{"label":"3","value":"3"}] }, "visible": "[equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true)]"
+              },
+              {
+                "name": "lustreTier", "type": "Microsoft.Common.DropDown", "label": "AMLFS tier",
+                "defaultValue": "AMLFS-Durable-Premium-500 (500 MB/s per TB)",
+                "constraints": { "required": true, "allowedValues": [
+                  { "label": "AMLFS-Durable-Premium-40 (40 MB/s per TB)", "value": "AMLFS-Durable-Premium-40" },
+                  { "label": "AMLFS-Durable-Premium-125 (125 MB/s per TB)", "value": "AMLFS-Durable-Premium-125" },
+                  { "label": "AMLFS-Durable-Premium-250 (250 MB/s per TB)", "value": "AMLFS-Durable-Premium-250" },
+                  { "label": "AMLFS-Durable-Premium-500 (500 MB/s per TB)", "value": "AMLFS-Durable-Premium-500" }
+                ] },
+                "visible": "[and(equals(steps('advancedSettings').multiRegion.enabled, true), equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true))]"
+              },
+              {
+                "name": "lustreCapacityInTib", "type": "Microsoft.Common.Slider", "label": "AMLFS capacity", "subLabel": "TiB",
+                "min": "[if(endsWith(coalesce(steps('advancedSettings').remote3.lustreTier,''),'-40'),48,if(endsWith(coalesce(steps('advancedSettings').remote3.lustreTier,''),'-125'),16,if(endsWith(coalesce(steps('advancedSettings').remote3.lustreTier,''),'-250'),8,4)))]",
+                "max": "[if(endsWith(coalesce(steps('advancedSettings').remote3.lustreTier,''),'-40'),12768,if(endsWith(coalesce(steps('advancedSettings').remote3.lustreTier,''),'-125'),4096,if(endsWith(coalesce(steps('advancedSettings').remote3.lustreTier,''),'-250'),2048,1024)))]",
+                "step": "[if(endsWith(coalesce(steps('advancedSettings').remote3.lustreTier,''),'-40'),48,if(endsWith(coalesce(steps('advancedSettings').remote3.lustreTier,''),'-125'),16,if(endsWith(coalesce(steps('advancedSettings').remote3.lustreTier,''),'-250'),8,4)))]",
+                "defaultValue": "[if(endsWith(coalesce(steps('advancedSettings').remote3.lustreTier,''),'-40'),48,if(endsWith(coalesce(steps('advancedSettings').remote3.lustreTier,''),'-125'),16,if(endsWith(coalesce(steps('advancedSettings').remote3.lustreTier,''),'-250'),8,4)))]",
+                "constraints": { "required": true },
+                "visible": "[and(equals(steps('advancedSettings').multiRegion.enabled, true), equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true))]"
+              }
+            ]
+          },
+          {
+            "name": "remote4", "type": "Microsoft.Common.Section", "label": "Additional region 4",
+            "visible": "[and(equals(steps('advancedSettings').multiRegion.enabled, true), greaterOrEquals(coalesce(steps('advancedSettings').multiRegion.count, 0), 4))]",
+            "elements": [
+              {
+                "name": "region", "type": "Microsoft.Common.DropDown", "label": "Region", "filter": true,
+                "constraints": { "required": true, "allowedValues": "[map(filter(if(contains(coalesce(steps('basics').locationInfoApi, parse('{}')), 'value'), steps('basics').locationInfoApi.value, parse('[]')), (loc) => and(equals(loc.metadata.regionType, 'Physical'), not(equals(loc.name, location())), not(equals(loc.name, steps('advancedSettings').remote1.region)), not(equals(loc.name, steps('advancedSettings').remote2.region)), not(equals(loc.name, steps('advancedSettings').remote3.region)))), (loc) => parse(concat('{\"label\":\"', loc.displayName, '\",\"value\":\"', loc.name, '\"}')))]" }
+              },
+              {
+                "name": "sku", "type": "Microsoft.Compute.SizeSelector", "label": "Compute VM size",
+                "toolTip": "The Azure size picker uses the Basics region. Ensure the selected size is available in this additional region.",
+                "recommendedSizes": ["Standard_F2s_v2", "Standard_D4as_v5"], "osPlatform": "Linux",
+                "options": { "hideDiskTypeFilter": true },
+                "visible": "[not(empty(coalesce(steps('advancedSettings').remote4.region, '')))]"
+              },
+              {
+                "name": "ImageName", "type": "Microsoft.Common.DropDown", "label": "OS image", "defaultValue": "Ubuntu 24.04",
+                "constraints": { "required": true, "allowedValues": [
+                  { "label": "Ubuntu 24.04", "value": "cycle.image.ubuntu24" },
+                  { "label": "Ubuntu 22.04", "value": "cycle.image.ubuntu22" },
+                  { "label": "Alma Linux 8", "value": "almalinux8" },
+                  { "label": "Alma Linux 9", "value": "almalinux9" },
+                  { "label": "Custom image", "value": "custom" }
+                ] },
+                "visible": "[not(coalesce(steps('scheduler').schedulerSection.universalImage, false))]"
+              },
+              {
+                "name": "customImageName", "type": "Microsoft.Common.TextBox", "label": "Custom image URN or resource ID",
+                "constraints": { "required": true, "regex": "^.{1,}$", "validationMessage": "Enter the Marketplace image URN or Azure image resource ID." },
+                "visible": "[and(not(coalesce(steps('scheduler').schedulerSection.universalImage, false)), equals(steps('advancedSettings').remote4.ImageName, 'custom'))]"
+              },
+              {
+                "name": "maxNodes", "type": "Microsoft.Common.TextBox", "label": "Maximum number of nodes", "defaultValue": "16",
+                "toolTip": "Maximum compute nodes in this region. Enter 0 to disable compute nodes here.",
+                "constraints": { "required": true, "regex": "^(?:0|[1-9][0-9]{0,2}|1000)$", "validationMessage": "Enter a whole number from 0 to 1000." }
+              },
+              {
+                "name": "useSpot", "type": "Microsoft.Common.CheckBox", "label": "Enable Azure Spot", "defaultValue": false,
+                "toolTip": "Use Spot VMs for this region's compute nodes. Azure can evict them when capacity is needed."
+              },
+              {
+                "name": "existingNetwork", "type": "Microsoft.Common.CheckBox", "label": "Use an existing virtual network and subnet", "defaultValue": false,
+                "toolTip": "Leave unchecked to generate the compute network and subnet automatically."
+              },
+              {
+                "name": "vnetId", "type": "Microsoft.Common.DropDown", "label": "Virtual network", "filter": true,
+                "visible": "[equals(steps('advancedSettings').remote4.existingNetwork, true)]",
+                "constraints": { "required": true, "allowedValues": "[map(filter(if(contains(coalesce(steps('advancedSettings').multiRegion.networks, parse('{}')), 'value'), steps('advancedSettings').multiRegion.networks.value, parse('[]')), (network) => equals(network.location, steps('advancedSettings').remote4.region)), (network) => parse(concat('{\"label\":\"', network.name, ' (', first(skip(split(network.id, '/'), 4)), ')\",\"value\":\"', network.id, '\"}')))]" }
+              },
+              {
+                "name": "subnets", "type": "Microsoft.Solutions.ArmApiControl",
+                "request": { "method": "GET", "path": "[if(and(equals(steps('advancedSettings').multiRegion.enabled, true), greaterOrEquals(coalesce(steps('advancedSettings').multiRegion.count, 0), 4), equals(steps('advancedSettings').remote4.existingNetwork, true), not(empty(coalesce(steps('advancedSettings').remote4.vnetId, '')))), concat(steps('advancedSettings').remote4.vnetId, '/subnets?api-version=2024-05-01'), concat(subscription().id, '?api-version=2022-12-01'))]" }
+              },
+              {
+                "name": "subnetId", "type": "Microsoft.Common.DropDown", "label": "Compute subnet", "filter": true,
+                "visible": "[equals(steps('advancedSettings').remote4.existingNetwork, true)]",
+                "constraints": { "required": true, "allowedValues": "[map(filter(if(contains(coalesce(steps('advancedSettings').remote4.subnets, parse('{}')), 'value'), steps('advancedSettings').remote4.subnets.value, parse('[]')), (subnet) => startsWith(toLower(subnet.id), toLower(concat(steps('advancedSettings').remote4.vnetId, '/subnets/')))), (subnet) => parse(concat('{\"label\":\"', subnet.name, '\",\"value\":\"', subnet.id, '\"}')))]" }
+              },
+              {
+                "name": "addressSpace", "type": "Microsoft.Common.TextBox", "label": "New regional VNet address range", "defaultValue": "10.240.48.0/20", "toolTip": "Use an IPAM-approved /20 that does not overlap any connected network.",
+                "constraints": { "required": true, "regex": "^(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.(?:0|16|32|48|64|80|96|112|128|144|160|176|192|208|224|240)\\.0/20$", "validationMessage": "Enter an aligned IPv4 /20 network." }, "visible": "[not(equals(steps('advancedSettings').remote4.existingNetwork, true))]"
+              },
+              {
+                "name": "lustreSubnetId", "type": "Microsoft.Common.DropDown", "label": "Dedicated AMLFS subnet", "filter": true,
+                "constraints": { "required": true, "allowedValues": "[map(filter(if(contains(coalesce(steps('advancedSettings').remote4.subnets, parse('{}')), 'value'), steps('advancedSettings').remote4.subnets.value, parse('[]')), (item) => and(startsWith(toLower(item.id), toLower(concat(steps('advancedSettings').remote4.vnetId, '/subnets/'))), not(equals(item.id, steps('advancedSettings').remote4.subnetId)))), (item) => parse(concat('{\"label\":\"', item.name, '\",\"value\":\"', item.id, '\"}')))]" },
+                "visible": "[and(equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true), equals(steps('advancedSettings').remote4.existingNetwork, true))]"
+              },
+              {
+                "name": "zone", "type": "Microsoft.Common.DropDown", "label": "AMLFS availability zone", "defaultValue": "1", "toolTip": "Choose a zone that supports this Lustre tier in this region.", "constraints": { "required": true, "allowedValues": [{"label":"1","value":"1"},{"label":"2","value":"2"},{"label":"3","value":"3"}] }, "visible": "[equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true)]"
+              },
+              {
+                "name": "lustreTier", "type": "Microsoft.Common.DropDown", "label": "AMLFS tier",
+                "defaultValue": "AMLFS-Durable-Premium-500 (500 MB/s per TB)",
+                "constraints": { "required": true, "allowedValues": [
+                  { "label": "AMLFS-Durable-Premium-40 (40 MB/s per TB)", "value": "AMLFS-Durable-Premium-40" },
+                  { "label": "AMLFS-Durable-Premium-125 (125 MB/s per TB)", "value": "AMLFS-Durable-Premium-125" },
+                  { "label": "AMLFS-Durable-Premium-250 (250 MB/s per TB)", "value": "AMLFS-Durable-Premium-250" },
+                  { "label": "AMLFS-Durable-Premium-500 (500 MB/s per TB)", "value": "AMLFS-Durable-Premium-500" }
+                ] },
+                "visible": "[and(equals(steps('advancedSettings').multiRegion.enabled, true), equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true))]"
+              },
+              {
+                "name": "lustreCapacityInTib", "type": "Microsoft.Common.Slider", "label": "AMLFS capacity", "subLabel": "TiB",
+                "min": "[if(endsWith(coalesce(steps('advancedSettings').remote4.lustreTier,''),'-40'),48,if(endsWith(coalesce(steps('advancedSettings').remote4.lustreTier,''),'-125'),16,if(endsWith(coalesce(steps('advancedSettings').remote4.lustreTier,''),'-250'),8,4)))]",
+                "max": "[if(endsWith(coalesce(steps('advancedSettings').remote4.lustreTier,''),'-40'),12768,if(endsWith(coalesce(steps('advancedSettings').remote4.lustreTier,''),'-125'),4096,if(endsWith(coalesce(steps('advancedSettings').remote4.lustreTier,''),'-250'),2048,1024)))]",
+                "step": "[if(endsWith(coalesce(steps('advancedSettings').remote4.lustreTier,''),'-40'),48,if(endsWith(coalesce(steps('advancedSettings').remote4.lustreTier,''),'-125'),16,if(endsWith(coalesce(steps('advancedSettings').remote4.lustreTier,''),'-250'),8,4)))]",
+                "defaultValue": "[if(endsWith(coalesce(steps('advancedSettings').remote4.lustreTier,''),'-40'),48,if(endsWith(coalesce(steps('advancedSettings').remote4.lustreTier,''),'-125'),16,if(endsWith(coalesce(steps('advancedSettings').remote4.lustreTier,''),'-250'),8,4)))]",
+                "constraints": { "required": true },
+                "visible": "[and(equals(steps('advancedSettings').multiRegion.enabled, true), equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true))]"
+              }
+            ]
+          },
+          {
             "name": "availabilityzone",
             "type": "Microsoft.Common.Section",
             "label": "Availability Zones",
@@ -2756,6 +3349,65 @@
     ],
     "outputs": {
       "location": "[location()]",
+      "multiRegion": {
+        "count": "[if(equals(steps('advancedSettings').multiRegion.enabled, true), int(coalesce(steps('advancedSettings').multiRegion.count, 1)), 0)]",
+        "amlfsDataMovement": "[and(equals(steps('advancedSettings').multiRegion.enabled, true), equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true))]",
+        "homeFilesystemId": "[if(contains(coalesce(steps('advancedSettings').multiRegion.homeFilesystem, parse('{}')), 'id'), steps('advancedSettings').multiRegion.homeFilesystem.id, '')]",
+        "regions": [
+          {
+            "location": "[coalesce(steps('advancedSettings').remote1.region, '')]",
+            "sku": "[coalesce(steps('advancedSettings').remote1.sku, '')]",
+            "osImage": "[coalesce(if(equals(steps('scheduler').schedulerSection.universalImage, true), if(equals(steps('scheduler').schedulerSection.ImageName,'custom'),steps('scheduler').schedulerSection.customImageName,steps('scheduler').schedulerSection.ImageName), if(equals(steps('advancedSettings').remote1.ImageName,'custom'),steps('advancedSettings').remote1.customImageName,steps('advancedSettings').remote1.ImageName)), '')]",
+            "maxNodes": "[int(coalesce(steps('advancedSettings').remote1.maxNodes,'0'))]",
+            "useSpot": "[coalesce(steps('advancedSettings').remote1.useSpot,false)]",
+            "computeSubnetId": "[if(equals(steps('advancedSettings').remote1.existingNetwork, true), coalesce(steps('advancedSettings').remote1.subnetId, ''), '')]",
+            "lustreSubnetId": "[if(and(equals(steps('advancedSettings').remote1.existingNetwork, true), equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true)), coalesce(steps('advancedSettings').remote1.lustreSubnetId, ''), '')]",
+            "addressSpace": "[coalesce(steps('advancedSettings').remote1.addressSpace,'')]",
+            "lustreTier": "[coalesce(steps('advancedSettings').remote1.lustreTier,'AMLFS-Durable-Premium-500')]",
+            "lustreCapacityInTib": "[int(coalesce(steps('advancedSettings').remote1.lustreCapacityInTib,4))]",
+            "zone": "[coalesce(steps('advancedSettings').remote1.zone,'1')]"
+          },
+          {
+            "location": "[coalesce(steps('advancedSettings').remote2.region, '')]",
+            "sku": "[coalesce(steps('advancedSettings').remote2.sku, '')]",
+            "osImage": "[coalesce(if(equals(steps('scheduler').schedulerSection.universalImage, true), if(equals(steps('scheduler').schedulerSection.ImageName,'custom'),steps('scheduler').schedulerSection.customImageName,steps('scheduler').schedulerSection.ImageName), if(equals(steps('advancedSettings').remote2.ImageName,'custom'),steps('advancedSettings').remote2.customImageName,steps('advancedSettings').remote2.ImageName)), '')]",
+            "maxNodes": "[int(coalesce(steps('advancedSettings').remote2.maxNodes,'0'))]",
+            "useSpot": "[coalesce(steps('advancedSettings').remote2.useSpot,false)]",
+            "computeSubnetId": "[if(equals(steps('advancedSettings').remote2.existingNetwork, true), coalesce(steps('advancedSettings').remote2.subnetId, ''), '')]",
+            "lustreSubnetId": "[if(and(equals(steps('advancedSettings').remote2.existingNetwork, true), equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true)), coalesce(steps('advancedSettings').remote2.lustreSubnetId, ''), '')]",
+            "addressSpace": "[coalesce(steps('advancedSettings').remote2.addressSpace,'')]",
+            "lustreTier": "[coalesce(steps('advancedSettings').remote2.lustreTier,'AMLFS-Durable-Premium-500')]",
+            "lustreCapacityInTib": "[int(coalesce(steps('advancedSettings').remote2.lustreCapacityInTib,4))]",
+            "zone": "[coalesce(steps('advancedSettings').remote2.zone,'1')]"
+          },
+          {
+            "location": "[coalesce(steps('advancedSettings').remote3.region, '')]",
+            "sku": "[coalesce(steps('advancedSettings').remote3.sku, '')]",
+            "osImage": "[coalesce(if(equals(steps('scheduler').schedulerSection.universalImage, true), if(equals(steps('scheduler').schedulerSection.ImageName,'custom'),steps('scheduler').schedulerSection.customImageName,steps('scheduler').schedulerSection.ImageName), if(equals(steps('advancedSettings').remote3.ImageName,'custom'),steps('advancedSettings').remote3.customImageName,steps('advancedSettings').remote3.ImageName)), '')]",
+            "maxNodes": "[int(coalesce(steps('advancedSettings').remote3.maxNodes,'0'))]",
+            "useSpot": "[coalesce(steps('advancedSettings').remote3.useSpot,false)]",
+            "computeSubnetId": "[if(equals(steps('advancedSettings').remote3.existingNetwork, true), coalesce(steps('advancedSettings').remote3.subnetId, ''), '')]",
+            "lustreSubnetId": "[if(and(equals(steps('advancedSettings').remote3.existingNetwork, true), equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true)), coalesce(steps('advancedSettings').remote3.lustreSubnetId, ''), '')]",
+            "addressSpace": "[coalesce(steps('advancedSettings').remote3.addressSpace,'')]",
+            "lustreTier": "[coalesce(steps('advancedSettings').remote3.lustreTier,'AMLFS-Durable-Premium-500')]",
+            "lustreCapacityInTib": "[int(coalesce(steps('advancedSettings').remote3.lustreCapacityInTib,4))]",
+            "zone": "[coalesce(steps('advancedSettings').remote3.zone,'1')]"
+          },
+          {
+            "location": "[coalesce(steps('advancedSettings').remote4.region, '')]",
+            "sku": "[coalesce(steps('advancedSettings').remote4.sku, '')]",
+            "osImage": "[coalesce(if(equals(steps('scheduler').schedulerSection.universalImage, true), if(equals(steps('scheduler').schedulerSection.ImageName,'custom'),steps('scheduler').schedulerSection.customImageName,steps('scheduler').schedulerSection.ImageName), if(equals(steps('advancedSettings').remote4.ImageName,'custom'),steps('advancedSettings').remote4.customImageName,steps('advancedSettings').remote4.ImageName)), '')]",
+            "maxNodes": "[int(coalesce(steps('advancedSettings').remote4.maxNodes,'0'))]",
+            "useSpot": "[coalesce(steps('advancedSettings').remote4.useSpot,false)]",
+            "computeSubnetId": "[if(equals(steps('advancedSettings').remote4.existingNetwork, true), coalesce(steps('advancedSettings').remote4.subnetId, ''), '')]",
+            "lustreSubnetId": "[if(and(equals(steps('advancedSettings').remote4.existingNetwork, true), equals(steps('advancedSettings').multiRegion.amlfsDataMovement, true)), coalesce(steps('advancedSettings').remote4.lustreSubnetId, ''), '')]",
+            "addressSpace": "[coalesce(steps('advancedSettings').remote4.addressSpace,'')]",
+            "lustreTier": "[coalesce(steps('advancedSettings').remote4.lustreTier,'AMLFS-Durable-Premium-500')]",
+            "lustreCapacityInTib": "[int(coalesce(steps('advancedSettings').remote4.lustreCapacityInTib,4))]",
+            "zone": "[coalesce(steps('advancedSettings').remote4.zone,'1')]"
+          }
+        ]
+      },
       "adminUsername": "[basics('adminUser')]",
       "adminPassword": "[basics('adminPasswordBox')]",
       "key": {
@@ -2803,7 +3455,17 @@
         "mountPath": "[if(steps('filesystem').additionalCheck.checkbox, steps('filesystem').additional.mountPath, basics('nullValue'))]",
         "exportPath": "[if(or(and(equals(steps('filesystem').additional.filertype, 'anf'),equals(steps('filesystem').additional.newexisting,'existing')),and(equals(steps('filesystem').additional.filertype, 'nfs'),equals(steps('filesystem').additional.newexisting,'existing'))), steps('filesystem').additional.exportPath,basics('nullValue'))]",
         "mountOptions": "[if(and(steps('filesystem').additionalCheck.checkbox,equals(steps('filesystem').additional.newexisting,'existing')),if(equals(steps('filesystem').additional.filertype,'aml'),steps('filesystem').additional.mountOptionsAml,steps('filesystem').additional.mountOptionsNfs), basics('nullValue'))]",
-        "availabilityZone": "[if(and(steps('advancedSettings').availabilityzone.defineAvailabilityZones,equals(steps('filesystem').additional.newexisting,'new')),if(equals(steps('filesystem').additional.filertype,'aml'),parse(concat('[\"', steps('advancedSettings').availabilityzone.additionalLustreAvailabilityZone, '\"]')),parse(concat('[\"', steps('advancedSettings').availabilityzone.additionalNetAppAvailabilityZone, '\"]'))),if(and(not(steps('advancedSettings').availabilityzone.defineAvailabilityZones),equals(steps('filesystem').additional.newexisting,'new'),contains(first(filter(steps('basics').locationInfoApi.value, (item) => equals(item.name, location()))), 'availabilityZoneMappings'), equals(steps('filesystem').additional.filertype,'aml')),parse('[\"1\"]'),basics('nullValue')))]"
+        "availabilityZone": "[if(and(steps('advancedSettings').availabilityzone.defineAvailabilityZones,equals(steps('filesystem').additional.newexisting,'new')),if(equals(steps('filesystem').additional.filertype,'aml'),parse(concat('[\"', steps('advancedSettings').availabilityzone.additionalLustreAvailabilityZone, '\"]')),parse(concat('[\"', steps('advancedSettings').availabilityzone.additionalNetAppAvailabilityZone, '\"]'))),if(and(not(steps('advancedSettings').availabilityzone.defineAvailabilityZones),equals(steps('filesystem').additional.newexisting,'new'),contains(first(filter(steps('basics').locationInfoApi.value, (item) => equals(item.name, location()))), 'availabilityZoneMappings'), equals(steps('filesystem').additional.filertype,'aml')),parse('[\"1\"]'),basics('nullValue')))]",
+        "blobIntegration": {
+          "type": "[if(and(steps('filesystem').additionalCheck.checkbox,equals(steps('filesystem').additional.filertype,'aml'),equals(steps('filesystem').additional.newexisting,'new'),steps('filesystem').additional.blobIntegrationEnabled),steps('filesystem').additional.blobAccountChoice,'disabled')]",
+          "storageAccountId": "[if(and(steps('filesystem').additionalCheck.checkbox,equals(steps('filesystem').additional.filertype,'aml'),equals(steps('filesystem').additional.newexisting,'new'),steps('filesystem').additional.blobIntegrationEnabled,equals(steps('filesystem').additional.blobAccountChoice,'existing')),steps('filesystem').additional.blobExistingStorageAccount.id,basics('nullValue'))]",
+          "storageAccountName": "[if(and(steps('filesystem').additionalCheck.checkbox,equals(steps('filesystem').additional.filertype,'aml'),equals(steps('filesystem').additional.newexisting,'new'),steps('filesystem').additional.blobIntegrationEnabled,equals(steps('filesystem').additional.blobAccountChoice,'new')),steps('filesystem').additional.blobNewStorageAccountName,basics('nullValue'))]",
+          "container": "[if(and(steps('filesystem').additionalCheck.checkbox,equals(steps('filesystem').additional.filertype,'aml'),equals(steps('filesystem').additional.newexisting,'new'),steps('filesystem').additional.blobIntegrationEnabled),if(equals(steps('filesystem').additional.blobAccountChoice,'existing'),steps('filesystem').additional.blobExistingDataContainer,steps('filesystem').additional.blobNewDataContainer),basics('nullValue'))]",
+          "loggingContainer": "[if(and(steps('filesystem').additionalCheck.checkbox,equals(steps('filesystem').additional.filertype,'aml'),equals(steps('filesystem').additional.newexisting,'new'),steps('filesystem').additional.blobIntegrationEnabled),if(equals(steps('filesystem').additional.blobAccountChoice,'existing'),steps('filesystem').additional.blobExistingLoggingContainer,steps('filesystem').additional.blobNewLoggingContainer),basics('nullValue'))]",
+          "importPrefix": "[if(and(steps('filesystem').additionalCheck.checkbox,equals(steps('filesystem').additional.filertype,'aml'),equals(steps('filesystem').additional.newexisting,'new'),steps('filesystem').additional.blobIntegrationEnabled,not(equals(steps('filesystem').additional.blobImportPrefix,''))),steps('filesystem').additional.blobImportPrefix,basics('nullValue'))]",
+          "assignHpcCacheRoles": "[if(and(steps('filesystem').additionalCheck.checkbox,equals(steps('filesystem').additional.filertype,'aml'),equals(steps('filesystem').additional.newexisting,'new'),steps('filesystem').additional.blobIntegrationEnabled),steps('filesystem').additional.blobAssignHpcCacheRoles,basics('nullValue'))]",
+          "privateEndpoint": "[if(and(steps('filesystem').additionalCheck.checkbox,equals(steps('filesystem').additional.filertype,'aml'),equals(steps('filesystem').additional.newexisting,'new'),steps('filesystem').additional.blobIntegrationEnabled,equals(steps('filesystem').additional.blobAccountChoice,'new')),steps('filesystem').additional.blobPrivateEndpoint,basics('nullValue'))]"
+        }
       },
       "network": {
         "type": "[steps('networking').newexisting]",

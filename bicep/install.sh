@@ -4,7 +4,7 @@ set -eo pipefail +o histexpand
 # this is not set if you run this manually
 export PATH=$PATH:/usr/local/bin
 ccw_root="/opt/ccw"
-mkdir -p -m 777 $ccw_root
+install -d -m 0755 -o root -g root "$ccw_root"
 
 # DEV USER: Set this to the path of your build
 LOCAL_PACKAGE=""
@@ -116,6 +116,9 @@ vm_id=$(echo $mds | jq -r '.compute.vmId')
 
 echo "* Waiting for deployment to complete"
 while deployment_state=$(az deployment group show -g $resource_group -n $deployment_name --query properties.provisioningState -o tsv); [ "$deployment_state" != "Succeeded" ]; do
+    case "$deployment_state" in
+        Failed|Canceled) echo "Workspace deployment $deployment_state; stopping bootstrap." >&2; exit 1 ;;
+    esac
     echo "Deployment is not yet complete (currently $deployment_state). Waiting..."
     sleep 10
 done
@@ -302,7 +305,22 @@ SLURM_PARAMS_COPY="${HOME_CLUSTER_DIR}/slurm_params.json"
 cp slurm_params.json "${SLURM_PARAMS_COPY}"
 chown "${CYCLECLOUD_USERNAME}:${CYCLECLOUD_USERNAME}" "${SLURM_PARAMS_COPY}"
 
-cyclecloud create_cluster slurm_template_${SLURM_PROJ_VERSION} $SLURM_CLUSTER_NAME -p slurm_params.json
+if jq -e '(.regionalInventory.value // []) | length > 0' ccwOutputs.json >/dev/null; then
+    if ! command -v git >/dev/null; then
+        if command -v apt-get >/dev/null; then apt-get install -y git; else dnf install -y git; fi
+    fi
+    shopt -s nullglob
+    slurm_templates=(/opt/cycle_server/system/work/.plugins_expanded/.expanded/cloud*/plugins/cloud/initial_data/templates/slurm/"slurm_template_${SLURM_PROJ_VERSION}.txt")
+    shopt -u nullglob
+    if (( ${#slurm_templates[@]} != 1 )); then
+        echo "Expected one installed Slurm template for project ${SLURM_PROJ_VERSION}; found ${#slurm_templates[@]}." >&2
+        exit 1
+    fi
+    python3 configure_multiregion.py --template "${slurm_templates[0]}" --parameters slurm_params.json \
+        --outputs ccwOutputs.json --slurm-project-version "$SLURM_PROJ_VERSION"
+else
+    cyclecloud create_cluster "slurm_template_${SLURM_PROJ_VERSION}" "$SLURM_CLUSTER_NAME" -p slurm_params.json
+fi
 echo "CC create_cluster for Slurm successful"
 
 # When we add OOD as an icon to CycleCloud, only parameter creation and create_cluster calls should

@@ -18,6 +18,31 @@ Azure CycleCloud Workspace for Slurm will deploy the following resources in your
 
 <img src="./images/architecture.png" width="100%">
 
+## Multi-region Slurm (preview)
+
+Extend a workspace with Slurm compute partitions in up to four additional Azure regions. The primary region continues to host the scheduler and shared storage. Each additional region provides independent VM size, image, Azure Spot, and scaling settings through a dedicated `multi-<azure-location>` partition.
+
+Two deployment modes are available:
+
+- **Compute only:** Regional compute nodes access the existing shared file systems.
+- **AMLFS data movement:** Each additional region receives an Azure Managed Lustre file system backed by the primary file system's Blob HSM containers, with data-staging support from the [multi-region AMLFS project](https://github.com/Azure/cyclecloud-multiregion-amlfs).
+
+### Configuration
+
+On **File-system**, configure the additional primary Azure Managed Lustre file system with Blob Storage integration (HSM), which is required for both modes. On **Advanced**, enable multi-region deployment, select the additional regions, and configure their compute and network settings. Enable **AMLFS data movement** when regional file systems and data staging are required.
+
+### Key considerations
+
+- Verify regional VM availability, quotas, and image compatibility. The VM size picker lists sizes for the Basics region; Lustre clients must match the selected image's kernel.
+- Use non-overlapping network address ranges. Existing VNets require preconfigured connectivity, DNS, and outbound access; the deployment does not modify them.
+- Deploy with permission to create the required custom roles and role assignments. Data movement uses the locker managed identity, so its transfer permissions also apply to compute nodes sharing that identity. For existing HSM storage accounts, configure deployment-principal access in advance.
+- The CycleCloud VM requires access to the published GitHub release assets, and the scheduler requires access to the plugin's Python dependencies. The pinned plugin targets Azure public cloud.
+- Additional storage, networking, and inter-region transfers can incur charges.
+
+Regional node arrays start with zero nodes. After deployment, verify the regional partitions with `sinfo` and, when data movement is enabled, follow the [validation guidance](https://github.com/Azure/cyclecloud-multiregion-amlfs/blob/0.2.0/docs/usage.md). A successful infrastructure deployment does not confirm scheduler or data-movement readiness.
+
+Leaving multi-region deployment disabled preserves the standard single-region workflow.
+
 ## Contributing
 
 This project welcomes contributions and suggestions.  Most contributions require you to agree to a
